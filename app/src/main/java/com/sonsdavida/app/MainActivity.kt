@@ -5,34 +5,25 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonsdavida.app.ui.theme.SonsTheme
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,93 +31,180 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SonsTheme {
-                WhiteNoise()
+
+                var showSplash by remember { mutableStateOf(true) }
+
+                if (showSplash) {
+                    SplashScreen {
+                        showSplash = false
+                    }
+                } else {
+                    PurpleWhiteNoise()
+                }
             }
         }
     }
 }
 
 @Composable
-fun WhiteNoise() {
+fun PurpleWhiteNoise() {
 
     Column(
         modifier = Modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .background(Color(0xFF9C4FCC)),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("Selecione um som para ajudar o bebê a dormir",
-            fontSize = 20.sp,
-            style = MaterialTheme.typography.titleMedium)
 
-        Spacer(modifier = Modifier
-            .height(16.dp)
-            .border(width = 1.dp, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            "SONO DO BEBÊ",
+            fontSize = 28.sp,
+            color = Color(0xFFF3E5F5),
+            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineLarge,
+            modifier = Modifier.padding(bottom = 20.dp)
         )
 
-        SoundButton(
-            "Som de Ventilador",
-            R.drawable.icon_fan,
-            R.raw.fan
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Text(
+            "Sons para ajudar o bebê a dormir:",
+            fontSize = 22.sp,
+            color = Color.White,
+            modifier = Modifier.padding(bottom = 20.dp)
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        SoundButton("Som de Oceano", R.drawable.icon_ocean, R.raw.ocean)
-        Spacer(modifier = Modifier.height(8.dp))
-        SoundButton("Som de Chuva", R.drawable.icon_rain, R.raw.rain)
+
+        SoundCard("Som de Ventilador", R.drawable.vent, R.raw.fan)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SoundCard("Som de Oceano", R.drawable.onda, R.raw.ocean)
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SoundCard("Som de Chuva", R.drawable.chuvaa, R.raw.rain)
     }
 }
 
-
-// SoundButton é um Composable que exibe um botão com um ícone e um rótulo
-// Quando o botão é clicado, ele reproduz um som
-// Essa função é reutilizável e pode ser usada para exibir vários botões de som
+var somAtivoId by mutableStateOf<Int?>(null)
+var mediaPlayerAtivo: MediaPlayer? = null
 
 @Composable
-fun SoundButton(label: String, iconResId: Int, soundResId: Int) {
-    // remember é uma função que armazena um valor e o mantém entre recomposições
-    // estaTocando é um valor booleano que indica se o som está sendo reproduzido.
-    var estaTocando by remember { mutableStateOf(false) }
+fun SoundCard(label: String, iconResId: Int, soundResId: Int) {
 
-    // context é uma variável que armazena o contexto atual ou seja a Activity atual
     val context = LocalContext.current
+    val mediaPlayer = remember { MediaPlayer.create(context, soundResId) }
 
-    // ruido branco é um recurso de MediaPlayer que reproduz o som
-    val ruidoBranco = remember { MediaPlayer.create(context, soundResId) }
+    val estaTocando = somAtivoId == soundResId
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .clickable { // clickable é um modificador que torna o Composable clicável
-                estaTocando = if (estaTocando) {
-                    // pause é uma função que pausa a reprodução do som
-                    // pause é diferente de stop porque mantém o recurso de MediaPlayer ativo
-                    // Isso significa que o som pode ser retomado de onde parou, mas também que continua ocupando memória
-                    // Já com o stop o recurso de MediaPlayer é liberado e o som não pode ser retomado
-                    ruidoBranco.pause()
-                    false // o valor de estaTocando é alterado para false
-                } else {
-                    // Start é uma função que inicia a reprodução do som OU reinicia caso o som esteja parado.
-                    ruidoBranco.start()
-                    true // o valor de estaTocando é alterado para true
-                }
+    var tempoRestante by remember { mutableStateOf(0L) }
+    var timerAtivo by remember { mutableStateOf(false) }
+    var popupAberto by remember { mutableStateOf(false) }
+
+    LaunchedEffect(timerAtivo, estaTocando) {
+        if (timerAtivo && estaTocando) {
+            while (tempoRestante > 0) {
+                delay(1000)
+                tempoRestante -= 1000
             }
-            .padding(16.dp)
-    ) {
-        Image(
-            painter = painterResource(iconResId),
-            contentDescription = label,
-            modifier = Modifier.size(48.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        Text(label, fontSize = 18.sp,
-            style = MaterialTheme.typography.bodyLarge)
+
+            mediaPlayer.pause()
+            somAtivoId = null
+            mediaPlayerAtivo = null
+            timerAtivo = false
+        }
     }
 
-    // DisposableEffect é um efeito que é executado quando o Composable é criado e é descartado quando o Composable é removido
-    // Aqui estamos liberando o recurso de MediaPlayer quando o Composable é removido assim evitando memory leaks (despejo de memória) por não liberar recursos
+    val backgroundColor by animateColorAsState(
+        if (estaTocando) Color(0xFF9C27B0) else Color(0xFFE1BEE7),
+        label = ""
+    )
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+
+        Card(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .height(100.dp)
+                .fillMaxWidth()
+                .clickable {
+
+                    if (estaTocando) {
+                        mediaPlayer.pause()
+                        somAtivoId = null
+                        mediaPlayerAtivo = null
+                        timerAtivo = false
+                        tempoRestante = 0
+                    } else {
+
+                        mediaPlayerAtivo?.pause()
+
+                        somAtivoId = soundResId
+                        mediaPlayerAtivo = mediaPlayer
+                        mediaPlayer.start()
+
+                        popupAberto = true
+                    }
+                },
+            colors = CardDefaults.cardColors(containerColor = backgroundColor),
+            elevation = CardDefaults.cardElevation(8.dp),
+            shape = RoundedCornerShape(24.dp)
+        ) {
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(20.dp)
+            ) {
+
+                Image(
+                    painter = painterResource(iconResId),
+                    contentDescription = label,
+                    modifier = Modifier.size(56.dp)
+                )
+
+                Spacer(modifier = Modifier.width(16.dp))
+
+                Text(label, fontSize = 20.sp, color = Color(0xFF4A0072))
+            }
+        }
+
+        DropdownMenu(
+            expanded = popupAberto,
+            onDismissRequest = { popupAberto = false }
+        ) {
+            listOf(
+                5 to "5 minutos",
+                10 to "10 minutos",
+                20 to "20 minutos",
+                30 to "30 minutos",
+                60 to "60 minutos"
+            ).forEach { (min, texto) ->
+                DropdownMenuItem(
+                    text = { Text(texto) },
+                    onClick = {
+                        tempoRestante = min * 60_000L
+                        timerAtivo = true
+                        popupAberto = false
+                    }
+                )
+            }
+        }
+
+        if (timerAtivo && tempoRestante > 0) {
+            val minutos = tempoRestante / 60000
+            val segundos = (tempoRestante % 60000) / 1000
+
+            Text(
+                text = String.format("%02d:%02d", minutos, segundos),
+                color = Color.White,
+                fontSize = 18.sp,
+                modifier = Modifier.padding(top = 10.dp)
+            )
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
-            ruidoBranco.release()
+            mediaPlayer.release()
         }
     }
 }
@@ -134,5 +212,5 @@ fun SoundButton(label: String, iconResId: Int, soundResId: Int) {
 @Preview(showBackground = true)
 @Composable
 fun PreviewWhiteNoiseApp() {
-    WhiteNoise()
+    PurpleWhiteNoise()
 }
